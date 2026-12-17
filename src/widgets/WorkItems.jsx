@@ -298,7 +298,7 @@ export function SkippedFiles({ skipped }) {
   )
 }
 
-export default function WorkItems({ spaces, selected, focus }) {
+export default function WorkItems({ spaces, selected, focus, nav }) {
   // Driven entirely by the global project filter bar (App.jsx), not an internal
   // picker. Any number of projects can be selected — their items are fetched in
   // parallel and merged into one table, each row tagged with its origin space.
@@ -314,14 +314,16 @@ export default function WorkItems({ spaces, selected, focus }) {
   const [q, setQ] = useState('')
   const [state, setState] = useState('')
   const [sort, setSort] = useState({ k: 'id', dir: 1 })
-  const [view, setView] = useState(null) // null → table; { id, space, item?, error?, reason? }
-  const [trail, setTrail] = useState([]) // { id, space } steps walked through to reach `view`
+  // The open item is the URL's (nav.item, MOS-289); `view` is only its loaded content:
+  // null → table; { id, space, item?, error?, reason? }. The chain of items walked through
+  // to reach it comes from the browser history entry (nav.trail), not from state kept here.
+  const [view, setView] = useState(null)
+  const trail = nav?.trail ?? []
   const cache = useRef(new Map()) // id -> { space, item, reason } — ids are globally unique
   const scrollPos = useRef(0)
   const [selId, setSelId] = useState(null) // the item last opened; its row is highlighted
   const [pinned, setPinned] = useState(null) // the one item the table is narrowed to; follows link navigation
   const revealed = useRef(null) // the id whose row was last scrolled into view
-  const justOpened = useRef(false) // a focus-open this tick must survive the key reset below
   const seq = useRef(0)
   // Changing the header filter asks a new question: drop the report preset. Declared
   // before the focus effect so a preset arriving with a fresh mount still wins.
@@ -333,10 +335,8 @@ export default function WorkItems({ spaces, selected, focus }) {
     setPinned(null)
     setSelId(null)
   }, [headerKey])
-  // A preset may also name one item to open (`focus.open`, from the Flow view). When
-  // the preset changes the project set, the list reload below resets the view, so the
-  // open is deferred until that reload has run; otherwise it happens at once.
-  const pendingOpen = useRef(null)
+  // A preset may also name one item to open (`focus.open`, from the Flow view). App has
+  // already put that item in the URL as one history entry; here the table is narrowed to it.
   useEffect(() => {
     if (!focus) return
     setPreset(focus)
@@ -345,18 +345,7 @@ export default function WorkItems({ spaces, selected, focus }) {
     revealed.current = null
     setQ('')
     setState('')
-    setView(null)
-    setTrail([])
-    if (!focus.open) return
-    const nextKey = [...(selected?.size ? selected : focus.spaces ?? [])].sort().join(',')
-    if (nextKey !== selectedKey) pendingOpen.current = { ...focus.open, key: nextKey }
-    else {
-      // A fresh mount runs the key effect below right after this one, which would
-      // close the item just opened; flag it so that reset is skipped this tick.
-      justOpened.current = true
-      setTimeout(() => { justOpened.current = false }, 0)
-      open(focus.open.id, focus.open.space, false)
-    }
+    if (!focus.open) nav?.showTable()
   }, [focus?.n])
 
   const loadList = () => {
@@ -385,46 +374,36 @@ export default function WorkItems({ spaces, selected, focus }) {
   useEffect(() => {
     cache.current = new Map()
     scrollPos.current = 0
-    if (!justOpened.current) {
-      setView(null)
-      setTrail([])
-    }
     loadList()
-    if (pendingOpen.current?.key === selectedKey) {
-      const { id, space } = pendingOpen.current
-      pendingOpen.current = null
-      open(id, space, false)
-    }
   }, [selectedKey])
 
-  const open = (id, itemSpace, push = true) => {
+  // The URL's item decides what the detail view shows: load it when the route changes,
+  // so Back, Forward, a reload and a pasted link all land here the same way.
+  const routeKey = nav?.item ? `${nav.item.space}/${nav.item.id}` : ''
+  useEffect(() => {
+    if (!nav?.item) return setView(null)
+    const { id, space: itemSpace } = nav.item
     setSelId(id)
     setPinned((p) => (p ? id : p))
-    if (push && view?.id) setTrail((t) => [...t, { id: view.id, space: view.space }])
     const hit = cache.current.get(id)
     if (hit) return setView({ id, space: hit.space, ...hit })
     setView({ id, space: itemSpace })
     apiGet(`/api/item?space=${encodeURIComponent(itemSpace)}&id=${encodeURIComponent(id)}`)
       .then((d) => {
-        const next = d.available === false ? { space: itemSpace, error: d.reason } : { space: itemSpace, item: d.item, reason: d.reason }
-        if (!next.error) cache.current.set(id, next)
+        // An item the API cannot give (unknown id or space, unreadable backlog) sends the
+        // reader back to the table with a notice, never to a blank detail view.
+        if (d.available === false) return nav.missing(id, d.reason)
+        const next = { space: itemSpace, item: d.item, reason: d.reason }
+        cache.current.set(id, next)
         setView((v) => (v?.id === id ? { id, ...next } : v))
       })
       .catch((e) => setView((v) => (v?.id === id ? { id, space: itemSpace, error: String(e) } : v)))
-  }
-  const back = () => {
-    if (!trail.length) return setView(null)
-    const step = trail[trail.length - 1]
-    setTrail((t) => t.slice(0, -1))
-    open(step.id, step.space, false)
-  }
-  const jump = (i) => {
-    // i === -1 → the table; otherwise reopen trail[i] and drop everything after it
-    if (i < 0) { setTrail([]); return setView(null) }
-    const step = trail[i]
-    setTrail((t) => t.slice(0, i))
-    open(step.id, step.space, false)
-  }
+  }, [routeKey])
+
+  const open = (id, itemSpace) => nav?.open(itemSpace, id)
+  const back = () => nav?.back()
+  // i === -1 → the table; otherwise the crumb trail[i], which is trail.length - i entries back
+  const jump = (i) => (i < 0 ? nav?.showTable() : nav?.go(trail.length - i))
   const onSort = (k) => setSort((s) => (s.k === k ? { k, dir: -s.dir } : { k, dir: 1 }))
 
   const rows = useMemo(() => {

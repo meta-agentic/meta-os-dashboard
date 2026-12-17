@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 export async function loadWidgets(files) {
-  const dom = new JSDOM('<!doctype html><div id="root"></div>', { pretendToBeVisual: true })
+  const dom = new JSDOM('<!doctype html><div id="root"></div>', { pretendToBeVisual: true, url: 'http://localhost/' })
   const { window } = dom
   globalThis.window = window
   globalThis.document = window.document

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import GridLayout, { WidthProvider } from 'react-grid-layout'
 import 'react-grid-layout/css/styles.css'
 import 'react-resizable/css/styles.css'
@@ -17,7 +17,8 @@ import PromotionFlow from './widgets/PromotionFlow.jsx'
 import Ingestion from './widgets/Ingestion.jsx'
 import SessionSpend from './widgets/SessionSpend.jsx'
 import SessionScatter from './widgets/SessionScatter.jsx'
-import { tabsFor, reconcile, withFloors, loadTabs, storeTabs, toServerDoc, fromServerDoc, stackLayout } from './tabs.js'
+import { GROUPS, tabsFor, reconcile, withFloors, loadTabs, storeTabs, toServerDoc, fromServerDoc, stackLayout } from './tabs.js'
+import { createRouter, createNav } from './route.js'
 import Automations from './widgets/Automations.jsx'
 import Registry from './widgets/Registry.jsx'
 import Activity from './widgets/Activity.jsx'
@@ -86,7 +87,7 @@ const WIDGETS = [
   // Fetches on demand (whole-space list + per-item detail), not from the polled feeds.
   // Driven by the global project filter bar, not its own picker — ctx.selectedProjects
   // is the same Set every space-scoped widget reads.
-  { i: 'work-items', group: 'backlog', title: 'Work Items', render: (d, ctx) => <WorkItems spaces={projectOptions(d)} selected={ctx?.selectedProjects} focus={ctx?.itemsFocus} /> },
+  { i: 'work-items', group: 'backlog', title: 'Work Items', render: (d, ctx) => <WorkItems spaces={projectOptions(d)} selected={ctx?.selectedProjects} focus={ctx?.itemsFocus} nav={ctx?.nav} /> },
   // Read-only, on demand (/api/adrs, /api/adr) like Work Items, and narrowed by the
   // same project filter. Its home is the backlog tab: the vault's read-only views.
   { i: 'adr-register', group: 'backlog', title: 'ADR Register', render: (d, ctx) => <AdrRegister selected={ctx?.selectedProjects} roots={d.meta?.roots} /> },
@@ -235,6 +236,11 @@ export default function App() {
   const [{ layouts, activeId }, setState] = useState(loadTabs)
   const [selectedProjects, setSelectedProjects] = useState(loadProjectFilter)
   const [itemsFocus, setItemsFocus] = useState(null)
+  // The URL hash is the source of truth for the active tab and the open work item (MOS-289).
+  const router = useMemo(() => createRouter(), [])
+  const [route, setRoute] = useState(router.get)
+  useEffect(() => router.subscribe(setRoute), [router])
+  const [notice, setNotice] = useState(null)
   const [prefs, setPrefs] = useState(loadPrefs)
   const [onboarding, setOnboarding] = useState(loadOnboarding)
   const [showGridAnyway, setShowGridAnyway] = useState(false)
@@ -337,9 +343,34 @@ export default function App() {
   const tabs = tabsFor(present)
   // A count on a tab's name, in place of its widget count, when there is something to act on.
   const badges = { questions: openQuestions }
-  const active = tabs.find((t) => t.id === activeId) ?? tabs[0]
+  // The URL wins over the saved tab on load; a tab the URL names that has no widgets right
+  // now (PO questions, with none open) shows the saved or first tab and leaves the URL be.
+  const active = tabs.find((t) => t.id === route.tab) ?? tabs.find((t) => t.id === activeId) ?? tabs[0]
   const activeLayout = reconcile(layouts[active.id], active.ids, SIZES)
-  const showTab = (id) => setState((s) => ({ ...s, activeId: id }))
+  const homeTab = tabs.find((t) => t.ids.includes('work-items'))
+  const showTab = (id) => {
+    if (id !== active.id || route.item) router.push({ tab: id, item: null })
+    setNotice(null)
+  }
+  // Normalise the URL once the tabs are known: no route yet → the active tab (so every
+  // history entry names a tab and Back never lands on a bare URL); an unknown tab or a
+  // malformed hash → the default tab with a notice; an item named on a tab that does not
+  // hold Work Items → the same item on the tab that does.
+  useEffect(() => {
+    if (!data.meta) return
+    const known = route.tab && (GROUPS.some((g) => g.id === route.tab) || WIDGETS.some((w) => w.group === route.tab))
+    if (route.bad || (route.tab && !known)) {
+      setNotice(`The address ${window.location.hash} does not name a tab or item here, so the ${active.name} tab is shown.`)
+      router.replace({ tab: known ? route.tab : active.id, item: null }, [])
+    } else if (!route.tab) {
+      router.replace({ tab: active.id, item: null }, [])
+    } else if (route.item && homeTab && active.id !== homeTab.id) {
+      router.replace({ tab: homeTab.id, item: route.item })
+    }
+  }, [route, data.meta, active.id])
+  useEffect(() => {
+    if (active.id !== activeId) setState((s) => ({ ...s, activeId: active.id }))
+  }, [active.id])
 
   // Only the grid reports layouts, and it is not mounted on a narrow screen, so the
   // one-column view can never overwrite the saved desktop arrangement.
@@ -360,7 +391,13 @@ export default function App() {
   // open item) when the filter changes, so an item opened in the same render would be
   // wiped by that reload.
   const focusItems = (preset) => {
-    const handOver = () => setItemsFocus({ ...preset, n: Date.now() })
+    // A preset that names an item opens it as one history entry (Back returns to where the
+    // click came from); one that does not just lands on the Work Items table.
+    const handOver = () => {
+      setItemsFocus({ ...preset, n: Date.now() })
+      if (preset.open && homeTab) router.push({ tab: homeTab.id, item: { space: preset.open.space, id: preset.open.id } }, [])
+      else if (homeTab && homeTab.id !== active.id) showTab(homeTab.id)
+    }
     const wanted = preset.selectProject ? preset.spaces ?? [] : []
     const changes = wanted.length > 0
       && (wanted.length !== selectedProjects.size || wanted.some((s) => !selectedProjects.has(s)))
@@ -372,8 +409,6 @@ export default function App() {
     } else {
       handOver()
     }
-    const home = tabs.find((t) => t.ids.includes('work-items'))
-    if (home && home.id !== active.id) showTab(home.id)
   }
   useEffect(() => {
     if (!itemsFocus) return
@@ -394,6 +429,8 @@ export default function App() {
     try { localStorage.removeItem(PROJECTFILTER_KEY) } catch { /* private mode */ }
   }
 
+  const nav = createNav({ router, route, tab: homeTab?.id ?? active.id, notify: setNotice })
+
   if (error) return <div className="degraded">API unreachable: {error}</div>
   if (!data.meta) return <div className="degraded">loading…</div>
 
@@ -407,7 +444,7 @@ export default function App() {
   const projects = projectOptions(data)
 
   const dens = DENSITY[prefs.density] || DENSITY.comfortable
-  const renderWidget = (w) => w.render(scopeToProject(data, w.i, selectedProjects), { selectedProjects, itemsFocus, focusItems, decisions })
+  const renderWidget = (w) => w.render(scopeToProject(data, w.i, selectedProjects), { selectedProjects, itemsFocus, focusItems, decisions, nav })
 
   return (
     <>
@@ -461,6 +498,12 @@ export default function App() {
         </div>
       )}
       <TabBar tabs={tabs} activeId={active.id} onShow={showTab} badges={badges} titles={TITLES} />
+      {notice && (
+        <div className="wi-hint" role="status">
+          {notice}
+          <button className="fp-btn" onClick={() => setNotice(null)}>dismiss</button>
+        </div>
+      )}
 
 
       {showOnboarding && (
