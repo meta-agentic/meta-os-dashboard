@@ -21,7 +21,7 @@ const api = () => async (p) => (p.startsWith('/api/items')
   ? { items: ITEMS }
   : { item: { ...ITEMS.find((i) => p.includes(i.id)), dependencies: [], parents: [], body: '' } })
 
-const mod = await loadWidgets(['widgets/WorkItems.jsx', 'widgets/Lanes.jsx', 'widgets/SprintSummary.jsx'])
+const mod = await loadWidgets(['test-support/WorkItemsHost.jsx','widgets/Lanes.jsx', 'widgets/SprintSummary.jsx'])
 const W = { mod }
 after(() => mod.close())
 const focus = (id, n = 1) => ({ label: id, spaces: ['aaa'], selectProject: true, open: { id, space: 'aaa' }, n })
@@ -254,4 +254,113 @@ test('the opened item shows its claim in the header', async () => {
     : { item: { ...CLAIMED[0], dependencies: [], parents: [], body: '' } })
   const m = await mount({ spaces: ['aaa'], selected: new Set(['aaa']), focus: focus('AAA-1') }, W)
   assert.equal(m.el.querySelector('.wi-ihead .wi-claim .wi-claim-by')?.textContent, 'lane-a')
+})
+
+// ── URL navigation (MOS-289) ───────────────────────────────────────────────────────────
+const crumb = (m) => m.el.querySelector('.wi-crumb.cur')?.textContent ?? ''
+const hash = () => window.location.hash
+const loadedProps = { spaces: ['aaa'], selected: new Set(['aaa']), focus: null }
+const historyBack = (m) => m.act(async () => { window.history.back(); await flush() })
+const historyForward = (m) => m.act(async () => { window.history.forward(); await flush() })
+
+test('opening a row puts the item in the URL; browser Back returns to the table, Forward reopens it', async () => {
+  globalThis.__startHash = '#/tab/backlog'
+  globalThis.__api = api()
+  const m = await mount(loadedProps, W)
+  await m.act(async () => { rowOf(m, 'AAA-2').click(); await flush() })
+  assert.equal(hash(), '#/tab/backlog/item/aaa/AAA-2')
+  assert.match(crumb(m), /AAA-2/)
+  await historyBack(m)
+  assert.equal(hash(), '#/tab/backlog')
+  assert.equal(crumb(m), '')
+  assert.ok(rowOf(m, 'AAA-1'), 'the table is back')
+  await historyForward(m)
+  assert.match(crumb(m), /AAA-2/)
+})
+
+test('a link followed inside an item is one entry each; Back walks the chain', async () => {
+  globalThis.__startHash = '#/tab/backlog'
+  globalThis.__api = async (p) => (p.startsWith('/api/items')
+    ? { items: ITEMS }
+    : { item: { ...ITEMS.find((i) => p.includes(i.id)), dependencies: p.includes('AAA-1') ? [{ id: 'AAA-2', title: 'second thing' }] : [], parents: [], body: '' } })
+  const m = await mount(loadedProps, W)
+  await m.act(async () => { rowOf(m, 'AAA-1').click(); await flush() })
+  await m.act(async () => { m.el.querySelector('.wi-link').click(); await flush() })
+  assert.equal(hash(), '#/tab/backlog/item/aaa/AAA-2')
+  assert.match(m.el.querySelector('.wi-crumbs').textContent, /AAA-1.*AAA-2/)
+  await historyBack(m)
+  assert.equal(hash(), '#/tab/backlog/item/aaa/AAA-1')
+  assert.equal(crumb(m), 'AAA-1')
+})
+
+test('the in-widget back button goes through browser history and agrees with it', async () => {
+  globalThis.__startHash = '#/tab/backlog'
+  globalThis.__api = api()
+  const m = await mount(loadedProps, W)
+  await m.act(async () => { rowOf(m, 'AAA-3').click(); await flush() })
+  assert.equal(window.history.state.depth, 1, 'opening is one new in-app entry')
+  await m.act(async () => { m.el.querySelector('.fp-btn').click(); await flush() })
+  assert.equal(hash(), '#/tab/backlog')
+  assert.ok(rowOf(m, 'AAA-1'))
+  await historyForward(m)
+  assert.match(crumb(m), /AAA-3/)
+})
+
+test('the table keeps its scroll position across an open and Back', async () => {
+  globalThis.__startHash = '#/tab/backlog'
+  globalThis.__api = api()
+  const m = await mount(loadedProps, W)
+  // jsdom does not lay out, so scrollTop is a plain stored value here
+  Object.defineProperty(window.HTMLElement.prototype, 'scrollTop', { get() { return this._st ?? 0 }, set(v) { this._st = v }, configurable: true })
+  const scroller = () => m.el.querySelector('.wi-scroll')
+  // The first open reveals the clicked row (existing behaviour, once per item); scroll after it.
+  await m.act(async () => { rowOf(m, 'AAA-2').click(); await flush() })
+  await historyBack(m)
+  scroller().scrollTop = 120
+  await m.act(async () => { scroller().dispatchEvent(new window.Event('scroll')); await flush() })
+  await m.act(async () => { rowOf(m, 'AAA-2').click(); await flush() })
+  await historyBack(m)
+  assert.equal(scroller().scrollTop, 120)
+})
+
+test('a URL carrying an item opens that item on load', async () => {
+  globalThis.__startHash = '#/tab/backlog/item/aaa/AAA-3'
+  globalThis.__api = api()
+  const m = await mount(loadedProps, W)
+  assert.match(crumb(m), /AAA-3/)
+  assert.equal(hash(), '#/tab/backlog/item/aaa/AAA-3')
+})
+
+test('a URL item whose project is not selected still opens, and the project loads behind it', async () => {
+  globalThis.__startHash = '#/tab/backlog/item/aaa/AAA-1'
+  globalThis.__api = api()
+  const m = await mount({ spaces: ['aaa'], selected: new Set(), focus: null }, W)
+  assert.match(crumb(m), /AAA-1/)
+  await m.rerender({ spaces: ['aaa'], selected: new Set(['aaa']), focus: null })
+  assert.match(crumb(m), /AAA-1/, 'the project arriving later does not close the item')
+})
+
+test('an item the API does not know falls back to the table with a notice', async () => {
+  globalThis.__startHash = '#/tab/backlog/item/aaa/NOPE-9'
+  globalThis.__api = async (p) => (p.startsWith('/api/items') ? { items: ITEMS } : { available: false, reason: 'no such item NOPE-9' })
+  const m = await mount(loadedProps, W)
+  assert.equal(crumb(m), '')
+  assert.ok(rowOf(m, 'AAA-1'), 'the table is shown')
+  assert.match(m.el.querySelector('.host-notice')?.textContent ?? '', /NOPE-9 could not be opened/)
+  assert.equal(hash(), '#/tab/backlog')
+})
+
+test('typing in the filter or sorting adds no history entry', async () => {
+  globalThis.__startHash = '#/tab/backlog'
+  globalThis.__api = api()
+  const m = await mount(loadedProps, W)
+  const before = window.history.length
+  const input = m.el.querySelector('.wi-search')
+  await m.act(async () => {
+    const set = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+    set.call(input, 'second'); input.dispatchEvent(new window.Event('input', { bubbles: true })); await flush()
+  })
+  await m.act(async () => { m.el.querySelector('.wi-th, th')?.click(); await flush() })
+  assert.equal(window.history.length, before)
+  assert.equal(hash(), '#/tab/backlog')
 })
