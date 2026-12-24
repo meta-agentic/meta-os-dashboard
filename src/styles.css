@@ -1554,6 +1554,13 @@ th.num .wi-sort { justify-content: flex-end; }
 .tile-btn { display: flex; flex-direction: column; justify-content: flex-start; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .tile-btn:hover, .tile-btn:focus-visible { border-color: var(--accent); }
 .burn { display: flex; flex-direction: column; gap: 0.25rem; }
+/* Sprint Table: the Work Items table, with the sprint picker beside its totals. */
+.st-head { flex-wrap: wrap; gap: 0.3rem 0.8rem; margin-bottom: 0.4rem; }
+.st-pick { font: inherit; font-size: 0.72rem; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 0.15rem 0.4rem; }
+.st-table .wi-claim { max-width: 100%; }
+.st-table td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-table td.st-lane { text-overflow: clip; }
+[aria-busy='true'] .st-table { opacity: 0.55; }
 .burn-head { display: flex; align-items: center; justify-content: space-between; }
 .burn-svg { width: 100%; height: auto; max-width: 420px; }
 .burn-svg .axis { stroke: var(--border); }

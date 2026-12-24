@@ -14,6 +14,7 @@ import * as files from './files.mjs'
 import * as boards from './boards.mjs'
 import { reports } from './reports.mjs'
 import { items, itemDetail } from './items.mjs'
+import { sprintItems } from './sprint-items.mjs'
 import * as adrReg from './adrs.mjs'
 import { openDecisions } from './decisions.mjs'
 import * as ghAdrs from './github-adrs.mjs'
@@ -195,6 +196,7 @@ if (isGithub) {
   app.get('/api/memory', api(() => gh.memory(ghCtx, config.memory ?? null, config.vars ?? {}, ghCtx.backlogs ?? [])))
   app.get('/api/activity', api(() => gh.activity(ghCtx)))
   app.get('/api/lanes', api(() => gh.lanes(ghCtx)))
+  app.get('/api/sprint-items', guard((req) => gh.sprintItems(ghCtx, String(req.query.sprint ?? ''))))
   app.get('/api/items', api((req) => gh.items(ghCtx, String(req.query.space ?? ''))))
   app.get('/api/item', api((req) => gh.itemDetail(ghCtx, String(req.query.space ?? ''), String(req.query.id ?? ''))))
   // ADR register: on demand like /api/items, not a polled feed. GET only — read-only.
@@ -236,6 +238,7 @@ if (isGithub) {
   app.get('/api/activity', api(() => read.activity(instanceRoot)))
   app.get('/api/lanes', api(() => read.lanes(config.backlogs)))
   // On-demand, not part of the client's polled feed set: the list is the whole space.
+  app.get('/api/sprint-items', guard((req) => sprintItems(config.backlogs, String(req.query.sprint ?? ''))))
   app.get('/api/items', api((req) => items(config.backlogs, String(req.query.space ?? ''))))
   app.get('/api/item', api((req) => itemDetail(config.backlogs, String(req.query.space ?? ''), String(req.query.id ?? ''))))
   // ADR register: on demand like /api/items, not a polled feed. GET only — read-only.

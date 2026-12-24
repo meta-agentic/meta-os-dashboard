@@ -20,6 +20,10 @@ in the framework repo for the full contract this app implements.
   counts), a sprint burn line, story points, blocked stories (derived from unfinished
   dependency edges in the mirror), and forecasts (velocity, median-baseline
   acceleration, Little's-Law ETA).
+- **Sprint Table** — the active sprint of every project, or any sprint you choose, one row per
+  story: space, id, title, status, lane, points, started and completed. The lane is the session
+  that holds the claim, or held it last. Start dates and past holders come from the vault's git
+  history; what is not on record is a dash.
 - **Sprint Stats** — every sprint of every project since the beginning, one table per
   project: committed items and points (the snapshot taken at open), delivered items and
   points, velocity in points per week, and carry-over items and points. Delivered work is
