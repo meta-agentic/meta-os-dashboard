@@ -6,6 +6,7 @@ import { annotateSchedule } from './cron.mjs'
 import { laneEstimate, normalizeBacklog, sprintMembers } from './backlog-schema.mjs'
 import { vaultBacklog, vaultItem } from './github-vault-backlog.mjs'
 import { itemRows, itemDetailRow } from './items.mjs'
+import { sprintItemsFrom } from './sprint-items.mjs'
 import { expandVars } from './readers.mjs'
 import { reportFromData } from './reports.mjs'
 
@@ -467,6 +468,10 @@ export async function items(ctx, space) {
     return unavailable(`backlog unreadable: ${e.message}`)
   }
 }
+
+// No git history over the API: a start date is the claim's, and a past holder is not known.
+export const sprintItems = (ctx, wanted) =>
+  sprintItemsFrom(ctx.backlogs, wanted, { load: loadBacklog, historyOf: () => null })
 
 export async function itemDetail(ctx, space, id) {
   const b = findSpace(ctx, space)

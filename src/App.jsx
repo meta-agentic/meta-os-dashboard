@@ -7,6 +7,7 @@ import SprintSummary from './widgets/SprintSummary.jsx'
 import Burndown from './widgets/Burndown.jsx'
 import Velocity from './widgets/Velocity.jsx'
 import SprintStats from './widgets/SprintStats.jsx'
+import SprintTable from './widgets/SprintTable.jsx'
 import Packs from './widgets/Packs.jsx'
 import Harness from './widgets/Harness.jsx'
 import Skills from './widgets/Skills.jsx'
@@ -55,6 +56,8 @@ const WIDGETS = [
   { i: 'flow', group: 'flow', title: 'Flow — waiting · drift · lanes', render: (d, ctx) => <Flow onOpenItem={ctx?.focusItems} /> },
   // Its queue chips open an item in Work Items and move the project filter to its project.
   { i: 'lanes', group: 'sprint', title: 'Sprint Lanes', render: (d, ctx) => <Lanes data={d.lanes} engines={d.engines} onOpenItem={ctx?.focusItems} /> },
+  // Fetches its own rows; the lanes feed only tells it when to look again.
+  { i: 'sprint-table', group: 'sprint', title: 'Sprint Table', render: (d, ctx) => <SprintTable feed={d.lanes} selected={ctx?.selectedProjects} onOpenItem={ctx?.focusItems} /> },
   { i: 'sprint-summary', group: 'sprint', title: 'Sprint Summary', render: (d, ctx) => <SprintSummary data={d.lanes} onOpenItem={ctx?.focusItems} /> },
   { i: 'graph', group: 'knowledge', title: 'Knowledge Graph', render: (d) => <GraphView ontology={d.ontology} /> },
   { i: 'graph-table', group: 'knowledge', title: 'Graph Hubs', render: (d) => <GraphTable ontology={d.ontology} /> },
@@ -102,6 +105,7 @@ const TITLES = Object.fromEntries(WIDGETS.map((w) => [w.i, w.title]))
 // this size, and a resize can never go below the floor.
 const SIZES = Object.fromEntries([
   { i: 'sprint-summary', x: 0, y: 0, w: 12, h: 9, minW: 4, minH: 5 },
+  { i: 'sprint-table', x: 0, y: 9, w: 12, h: 14, minW: 6, minH: 7 },
   { i: 'lanes', x: 0, y: 9, w: 7, h: 11, minW: 4, minH: 6 },
   { i: 'graph', x: 7, y: 9, w: 5, h: 11, minW: 3, minH: 6 },
   { i: 'memory', x: 0, y: 20, w: 4, h: 6, minW: 3, minH: 5 },
