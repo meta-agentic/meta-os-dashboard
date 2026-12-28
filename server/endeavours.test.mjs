@@ -47,3 +47,14 @@ test('an epic counts its done items and leaves aborted ones out', async (t) => {
   }))
   assert.deepEqual([got.needs['AA-1'].done, got.needs['AA-1'].total], [1, 2])
 })
+
+test('an umbrella epic counts the stories below its epics', async (t) => {
+  const got = await endeavours(vault(t, {
+    ...ON,
+    'aa/goals/raw/AA-E1.md': goal('AA-E1', 'milestones:\n- name: n\n  condition: c\n  needs: [AA-1]\n'),
+    'aa/raw/AA-1.md': '---\nkind: epic\nid: AA-1\ntitle: big\nstatus: TO DO\n---\n',
+    'aa/raw/AA-2.md': '---\nkind: epic\nid: AA-2\ntitle: part\nstatus: TO DO\nepic: AA-1\n---\n',
+    'aa/output/AA-3.md': item('AA-3', 'DONE', 'epic: AA-2\n'),
+  }))
+  assert.deepEqual([got.needs['AA-1'].done, got.needs['AA-1'].total], [1, 1])
+})
