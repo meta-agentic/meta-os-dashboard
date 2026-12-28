@@ -11,6 +11,7 @@ import { packs } from '../server/packs.mjs'
 import { harness, harnessDir } from '../server/harness.mjs'
 import { reports } from '../server/reports.mjs'
 import { sprintItems } from '../server/sprint-items.mjs'
+import { endeavours } from '../server/endeavours.mjs'
 import { snapshotAdrs } from './snapshot-adrs.mjs'
 
 const root = path.dirname(fileURLToPath(import.meta.url))
@@ -58,6 +59,7 @@ await write('memory', await read.memory(instanceRoot))
 await write('events', await read.events(instanceRoot, config.backlogs))
 await write('lanes', await read.lanes(config.backlogs))
 await write('sprint-items', await sprintItems(config.backlogs, ''))
+await write('endeavours', await endeavours(config.backlogs))
 await write('lint', await lint(instanceRoot, frameworkRoot))
 await write('packs', await packs(instanceRoot, frameworkRoot, config.claudeHome))
 await write('outputs', await read.outputs(instanceRoot))

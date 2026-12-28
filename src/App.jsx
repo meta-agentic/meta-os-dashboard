@@ -8,6 +8,7 @@ import Burndown from './widgets/Burndown.jsx'
 import Velocity from './widgets/Velocity.jsx'
 import SprintStats from './widgets/SprintStats.jsx'
 import SprintTable from './widgets/SprintTable.jsx'
+import Endeavours from './widgets/Endeavours.jsx'
 import Packs from './widgets/Packs.jsx'
 import Harness from './widgets/Harness.jsx'
 import Skills from './widgets/Skills.jsx'
@@ -77,6 +78,7 @@ const WIDGETS = [
   { i: 'activity', group: 'operations', title: 'Activity', render: (d) => <Activity data={d.events} /> },
   { i: 'distribution', group: 'backlog', title: 'Distribution', render: (d) => <Distribution data={d.lanes} /> },
   { i: 'files', group: 'knowledge', title: 'File Preview', render: (d) => <FilePreview roots={d.meta?.roots} /> },
+  { i: 'endeavours', group: 'backlog', title: 'Endeavours', render: (d, ctx) => <Endeavours feed={d.lanes} selected={ctx?.selectedProjects} onOpenItem={ctx?.focusItems} /> },
   { i: 'gantt', group: 'backlog', title: 'Roadmap', render: (d) => <Gantt data={d.report} /> },
   { i: 'burndown', group: 'sprint', title: 'Burndown', render: (d, ctx) => <Burndown data={d.report} filtered={ctx?.selectedProjects?.size > 0} /> },
   { i: 'velocity', group: 'sprint', title: 'Velocity', render: (d) => <Velocity data={d.report} /> },
@@ -106,6 +108,7 @@ const TITLES = Object.fromEntries(WIDGETS.map((w) => [w.i, w.title]))
 const SIZES = Object.fromEntries([
   { i: 'sprint-summary', x: 0, y: 0, w: 12, h: 9, minW: 4, minH: 5 },
   { i: 'sprint-table', x: 0, y: 9, w: 12, h: 14, minW: 6, minH: 7 },
+  { i: 'endeavours', x: 0, y: 0, w: 12, h: 14, minW: 5, minH: 6 },
   { i: 'lanes', x: 0, y: 9, w: 7, h: 11, minW: 4, minH: 6 },
   { i: 'graph', x: 7, y: 9, w: 5, h: 11, minW: 3, minH: 6 },
   { i: 'memory', x: 0, y: 20, w: 4, h: 6, minW: 3, minH: 5 },
