@@ -24,6 +24,11 @@ in the framework repo for the full contract this app implements.
   story: space, id, title, status, lane, points, started and completed. The lane is the session
   that holds the claim, or held it last. Start dates and past holders come from the vault's git
   history; what is not on record is a dash.
+- **Endeavours** *(optional per project)*: lasting goals above the epics. Each shows its
+  milestones, the condition that proves each one, and how far the epics it needs have come,
+  counted live. A project has them only when its `_backlog-meta.yaml` names their folder
+  (`aspects: { roadmap: <folder> }`); each endeavour lists the epics and items it needs, so no
+  item is edited. Local vault only.
 - **Sprint Stats** — every sprint of every project since the beginning, one table per
   project: committed items and points (the snapshot taken at open), delivered items and
   points, velocity in points per week, and carry-over items and points. Delivered work is

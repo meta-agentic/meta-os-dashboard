@@ -1834,3 +1834,7 @@ th.num .wi-sort { justify-content: flex-end; }
 .wgt .poq-title { display: none; }
 .wgt .poq-list { max-height: none; flex: 1; min-height: 0; }
 .tab-badge { margin-left: 0.35rem; padding: 0 0.45em; border-radius: 999px; font-size: 0.66rem; line-height: 1.5; font-weight: 600; color: var(--bg, #fff); background: var(--warn); font-variant-numeric: tabular-nums; }
+
+.endeavour { border-top: 1px solid var(--border); padding: 0.5rem 0; }
+.endeavour summary { cursor: pointer; }
+.endeavour-milestones { margin: 0.4rem 0 0; padding-left: 1.4rem; display: grid; gap: 0.8rem; }
