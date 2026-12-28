@@ -49,25 +49,35 @@ export const inOrder = (rows) => [...rows].sort((a, b) =>
   || (HORIZON[a.horizon] ?? 3) - (HORIZON[b.horizon] ?? 3) || a.id.localeCompare(b.id, 'en', { numeric: true }))
 
 // id → { status, title, done, total }; done and total only for an epic, from its live items.
+// An umbrella epic counts the items below its epics, not the epics themselves.
 async function live(entries, wanted) {
-  const found = {}, kids = {}
+  const found = {}, all = new Map(), below = new Map()
   if (!wanted.size) return found
   for (const e of entries) {
     const files = (await Promise.all(TIERS.map((t) => mdIn(path.join(e.path, t))))).flat()
     await Promise.all(files.map(async (f) => {
       const d = data(await fs.readFile(f, 'utf8').catch(() => ''))
       if (!d?.id) return
-      const status = str(d.status).toUpperCase()
-      if (wanted.has(str(d.id))) found[str(d.id)] = { space: e.space, status, title: str(d.title), epic: d.kind === 'epic' }
-      const epic = str(d.epic)
-      if (wanted.has(epic) && !GONE.has(status)) {
-        const k = (kids[epic] ??= { done: 0, total: 0 })
-        k.total += 1
-        if (status === 'DONE') k.done += 1
-      }
+      const id = str(d.id), parent = str(d.epic)
+      all.set(id, { space: e.space, status: str(d.status).toUpperCase(), title: str(d.title), epic: d.kind === 'epic' })
+      if (parent) below.set(parent, [...(below.get(parent) ?? []), id])
     }))
   }
-  for (const [id, x] of Object.entries(found)) if (x.epic) Object.assign(x, kids[id] ?? { done: 0, total: 0 })
+  const count = (epic) => {
+    const seen = new Set([epic]), todo = [epic]
+    let done = 0, total = 0
+    while (todo.length) {
+      for (const id of below.get(todo.pop()) ?? []) {
+        const x = all.get(id)
+        if (seen.has(id) || GONE.has(x.status)) continue
+        seen.add(id)
+        if (x.epic) todo.push(id)
+        else { total += 1; if (x.status === 'DONE') done += 1 }
+      }
+    }
+    return { done, total }
+  }
+  for (const id of wanted) if (all.has(id)) found[id] = { ...all.get(id), ...(all.get(id).epic ? count(id) : {}) }
   return found
 }
 
